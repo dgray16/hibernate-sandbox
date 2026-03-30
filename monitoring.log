@@ -1,3 +1,0 @@
-/*C3*/SET SCHEMA PUBLIC
-\u000a    alter table services \u000a       drop constraint UK1y3fyfdrmyhq5hl5v53x6nnx6
-\u000a    alter table services \u000a       add constraint UK1y3fyfdrmyhq5hl5v53x6nnx6 unique (host, port)

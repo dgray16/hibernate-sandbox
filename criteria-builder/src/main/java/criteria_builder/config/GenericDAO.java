@@ -1,14 +1,19 @@
-package application.config;
+package criteria_builder.config;
 
+import criteria_builder.entities.Service;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Selection;
+import jakarta.persistence.criteria.Subquery;
 import org.hibernate.Session;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 
-import javax.persistence.ParameterMode;
-import javax.persistence.StoredProcedureQuery;
-import javax.persistence.criteria.*;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Created by java-user on 27.01.2017.
@@ -47,23 +52,28 @@ public class GenericDAO<T> implements IGenericDAO<T> {
     }
 
     @Override
-    public void update(T instance) {
-        getSession().beginTransaction();
-        getSession().update(instance);
-        getSession().getTransaction().commit();
+    public void update() {
+        Session session = getSession();
+        session.beginTransaction();
+
+        Service entity = session.find(Service.class, 1);
+        entity.setHost(entity.getHost() + "--" + ThreadLocalRandom.current().nextInt(200, 400));
+        session.persist(entity);
+
+        session.getTransaction().commit();
     }
 
     @Override
     public void add(T instance) {
         getSession().beginTransaction();
-        getSession().save(instance);
+        getSession().persist(instance);
         getSession().getTransaction().commit();
     }
 
     @Override
     public void remove(T instance) {
         getSession().beginTransaction();
-        getSession().delete(instance);
+        getSession().remove(instance);
         getSession().getTransaction().commit();
     }
 
@@ -75,8 +85,8 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         CriteriaQuery<T> query = criteriaBuilder.createQuery(type);
         Root<T> root = query.from(type);
 
-        List<Expression<?>> grouppedBy = Arrays.stream(filters).map(root::get).collect(Collectors.toList());
-        List<Selection<?>> columns = Arrays.stream(filters).map(root::get).collect(Collectors.toList());
+        List<Expression<?>> grouppedBy = Arrays.stream(filters).map(root::get).collect(Collectors.toUnmodifiableList());
+        List<Selection<?>> columns = Arrays.stream(filters).map(root::get).collect(Collectors.toUnmodifiableList());
 
         query
                 .multiselect(columns)
@@ -97,11 +107,11 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         Root<T> root = query.from(type);
 
         List<Selection<?>> columnsList = Arrays.stream(columns).map(root::get).collect(Collectors.toList());
-        List<Expression<?>> grouppedBy = Arrays.stream(columns).map(root::get).collect(Collectors.toList());
+        List<Expression<?>> groupedBy = Arrays.stream(columns).map(root::get).collect(Collectors.toList());
 
         query
                 .multiselect(columnsList)
-                .groupBy(grouppedBy)
+                .groupBy(groupedBy)
                 .having(criteriaBuilder.gt(criteriaBuilder.max(root.get("port")), number));
 
         list = getSession().createQuery(query).getResultList();
@@ -118,8 +128,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         CriteriaQuery<T> query = criteriaBuilder.createQuery(type);
         Root<T> root = query.from(type);
 
-        query
-                .where(root.get(column).in(values));
+        query.where(root.get(column).in(values));
 
         list = getSession().createQuery(query).getResultList();
         getSession().getTransaction().commit();
@@ -135,8 +144,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         CriteriaQuery<T> query = criteriaBuilder.createQuery(type);
         Root<T> root = query.from(type);
 
-        query
-                .where(criteriaBuilder.not(root.get(column).in(values)));
+        query.where(criteriaBuilder.not(root.get(column).in(values)));
 
         list = getSession().createQuery(query).getResultList();
         getSession().getTransaction().commit();
@@ -147,9 +155,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
     @Override
     public void dropIndex(String indexName) {
         getSession().beginTransaction();
-
-        getSession().createNativeQuery("DROP INDEX IF EXISTS " + indexName + ";").executeUpdate();
-
+        getSession().createNativeQuery("DROP INDEX IF EXISTS " + indexName + ";", Void.class).executeUpdate();
         getSession().getTransaction().commit();
     }
 
@@ -161,8 +167,6 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         CriteriaBuilder criteriaBuilder = getSession().getCriteriaBuilder();
         CriteriaQuery<Object> query = criteriaBuilder.createQuery(parent);
         Root<Object> rootParent = query.from(parent);
-
-        Path<Object> path = rootParent.get("id");
 
         CriteriaQuery<Object> select = query.select(rootParent);
 
@@ -180,28 +184,22 @@ public class GenericDAO<T> implements IGenericDAO<T> {
     }
 
     @Override
-    public List<T> subquery(Class parent, Class child) {
+    public List<T> subquery(Class parentClass, Class childClass) {
         List<T> list;
-        getSession().beginTransaction();
+        Session session = getSession();
+        session.beginTransaction();
+        HibernateCriteriaBuilder criteriaBuilder = session.getCriteriaBuilder();
 
-        CriteriaBuilder criteriaBuilder = getSession().getCriteriaBuilder();
-        CriteriaQuery<Object> query = criteriaBuilder.createQuery(parent);
-        Root<Object> rootParent = query.from(parent);
+        CriteriaQuery query = criteriaBuilder.createQuery(parentClass);
+        Root parentTable = query.from(parentClass);
 
-        Path<Object> path = rootParent.get("id");
+        Subquery subquery = query.subquery(childClass);
+        Root childTable = subquery.from(childClass);
 
-        CriteriaQuery<Object> select = query.select(rootParent);
+        query.where(criteriaBuilder.exists(subquery.where(childTable.get("service").equalTo(parentTable))));
+        list = session.createQuery(query).getResultList();
 
-        Subquery<Object> subquery = query.subquery(child);
-        Root rootChild = subquery.from(child);
-
-        subquery.select(rootChild.get("service"));
-
-        select.where(criteriaBuilder.in(path).value(subquery));
-
-        list = (List<T>) getSession().createQuery(select).getResultList();
-        getSession().getTransaction().commit();
-
+        session.getTransaction().commit();
         return list;
     }
 
@@ -210,7 +208,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         Number result;
         getSession().beginTransaction();
         CriteriaBuilder criteriaBuilder = getSession().getCriteriaBuilder();
-        CriteriaQuery<Number> query = criteriaBuilder.createQuery(type);
+        CriteriaQuery<Number> query = criteriaBuilder.createQuery(Number.class);
         Root<T> root = query.from(type);
 
         query.select(criteriaBuilder.min(root.get(field)));
@@ -226,7 +224,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         Number result;
         getSession().beginTransaction();
         CriteriaBuilder criteriaBuilder = getSession().getCriteriaBuilder();
-        CriteriaQuery<Number> query = criteriaBuilder.createQuery(type);
+        CriteriaQuery<Number> query = criteriaBuilder.createQuery(Number.class);
         Root<T> root = query.from(type);
 
         query.select(criteriaBuilder.max(root.get(field)));
@@ -242,7 +240,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
         Number result;
         getSession().beginTransaction();
         CriteriaBuilder criteriaBuilder = getSession().getCriteriaBuilder();
-        CriteriaQuery<Number> query = criteriaBuilder.createQuery(type);
+        CriteriaQuery<Number> query = criteriaBuilder.createQuery(Number.class);
         Root<T> root = query.from(type);
 
         query.select(criteriaBuilder.avg(root.get(field)));
@@ -257,8 +255,7 @@ public class GenericDAO<T> implements IGenericDAO<T> {
     public void callStoredProcedure(String name, String value) {
         getSession().beginTransaction();
 
-        getSession().createNativeQuery("CALL " + name + "('" + value + "')").executeUpdate();
-
+        getSession().createNativeQuery("CALL " + name + "('" + value + "')", Void.class).executeUpdate();
 
         /*StoredProcedureQuery query = getSession().createStoredProcedureQuery(name);
         query.registerStoredProcedureParameter(arg, String.class, ParameterMode.IN);

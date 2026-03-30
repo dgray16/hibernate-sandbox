@@ -1,17 +1,16 @@
-package application;
+package criteria_builder;
 
-import application.config.GenericDAO;
-import application.entities.Availability;
-import application.entities.Backup;
-import application.entities.Service;
-import application.services.EntityService;
+import criteria_builder.config.GenericDAO;
+import criteria_builder.entities.Availability;
+import criteria_builder.entities.Backup;
+import criteria_builder.entities.Service;
+import criteria_builder.services.EntityService;
 
 import java.util.List;
 
 public class Main {
 
-    public static void main(String[] args) {
-
+    static void main() {
         GenericDAO<Service> genericDAO = new GenericDAO<>();
         EntityService entityService = new EntityService(genericDAO);
         List<Service> list;
@@ -70,30 +69,23 @@ public class Main {
         System.out.println("Avg port: " + number);
 
         /* CALL STORED PROCEDURE */
-        /* FIXME not properly working */
         System.out.println("\n-- CALLING STORED PROCEDURE --");
-        entityService.callStoredProcedure("BACKUPVALUE", "This is stored procedure", "SOMENAME");
+        entityService.callStoredProcedure("BACKUPVALUE", "This is stored procedure four");
         backupList = entityService.list(Backup.class);
-        backupList.forEach(item -> System.out.println("ID: " + item.getId() + " NAME: " + item.getHostname()));
+        backupList.forEach(item -> System.out.println("ID: " + item.getId() + " NAME: " + item.getHostnameValue()));
 
 
         /* CALL TRIGGER ON SERVICES UPDATE */
-        /* FIXME not properly working */
         System.out.println("\n-- CALLING TRIGGER --");
-        Service serviceObj = new Service();
-        serviceObj.setId(1);
-        serviceObj.setHost("TRIGGER!");
-        serviceObj.setPort(666);
-        entityService.update(serviceObj);
+        entityService.update();
 
         list = entityService.list(Service.class);
         list.forEach(serviceItem -> System.out.println("Port: " + serviceItem.getPort() + " Host: " + serviceItem.getHost()));
 
         backupList = entityService.list(Backup.class);
-        backupList.forEach(item -> System.out.println("ID: " + item.getId() + " NAME: " + item.getHostname()));
+        backupList.forEach(item -> System.out.println("ID: " + item.getId() + " NAME: " + item.getHostnameValue()));
 
 
         System.exit(1);
-
     }
 }

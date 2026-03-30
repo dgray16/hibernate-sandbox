@@ -1,6 +1,4 @@
-package application.config;
-
-import application.entities.Service;
+package criteria_builder.config;
 
 import java.util.List;
 
@@ -13,7 +11,7 @@ public interface IGenericDAO<T> {
 
     Long count(Class<T> type);
 
-    void update(T instance);
+    void update();
 
     void add(T instance);
 

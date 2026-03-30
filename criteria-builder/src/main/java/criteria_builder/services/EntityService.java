@@ -1,13 +1,13 @@
-package application.services;
+package criteria_builder.services;
 
-import application.config.IGenericDAO;
-import application.entities.Service;
+import criteria_builder.config.IGenericDAO;
+import criteria_builder.entities.Service;
 
 import java.util.List;
 
 public class EntityService<T> {
 
-    private IGenericDAO genericDAO;
+    private final IGenericDAO genericDAO;
 
     public EntityService(IGenericDAO genericDAO) {
         this.genericDAO = genericDAO;
@@ -62,11 +62,11 @@ public class EntityService<T> {
         return genericDAO.list(type);
     }
 
-    public void callStoredProcedure(String name, String value, String arg) {
+    public void callStoredProcedure(String name, String value) {
         genericDAO.callStoredProcedure(name, value);
     }
 
-    public void update(Object obj) {
-        genericDAO.update(obj);
+    public void update() {
+        genericDAO.update();
     }
 }
